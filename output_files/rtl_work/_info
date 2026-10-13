@@ -1,0 +1,65 @@
+m255
+K3
+13
+cModel Technology
+Z0 dD:\HDL\Project 2\output_files
+vmed_filter
+IjKJW=ngiNL[n=NBIGD_BO0
+V;zBz9NLC[lOGGF1chklDR0
+Z1 dD:\HDL\Project 2\output_files
+Z2 w1777191333
+Z3 8D:/HDL/Project 2/med_filter.v
+Z4 FD:/HDL/Project 2/med_filter.v
+L0 27
+Z5 OV;L;10.1d;51
+r1
+31
+Z6 !s108 1777356882.246000
+Z7 !s107 D:/HDL/Project 2/med_filter.v|
+Z8 !s90 -reportprogress|300|-vlog01compat|-work|work|+incdir+D:/HDL/Project 2|D:/HDL/Project 2/med_filter.v|
+Z9 o-vlog01compat -work work -O0
+Z10 !s92 -vlog01compat -work work {+incdir+D:/HDL/Project 2} -O0
+!i10b 1
+!s100 89VJ9f1mPfGaIL3CC982k2
+!s85 0
+!s101 -O0
+vs3_pipe
+Ie?AK0zXMZeB014c6;[iID1
+VRDU0@fk;n_XBlaQ_dPbU<3
+R1
+R2
+R3
+R4
+L0 1
+R5
+r1
+31
+R6
+R7
+R8
+R9
+R10
+!i10b 1
+!s100 `e8Ra]]g?;UmDQJT;>zB[0
+!s85 0
+!s101 -O0
+vtb_med_filter
+!i10b 1
+!s100 UVFoW;g6_[PeYiW=YV:I=2
+IVE@GT^XHN0OoYDgWQNc2f1
+VjmAT2Gd:jo_@^TiIkG<Fk1
+R1
+w1777349703
+8D:/HDL/Project 2/tb_med_filter.v
+FD:/HDL/Project 2/tb_med_filter.v
+L0 3
+R5
+r1
+!s85 0
+31
+!s108 1777356882.512000
+!s107 D:/HDL/Project 2/tb_med_filter.v|
+!s90 -reportprogress|300|-vlog01compat|-work|work|+incdir+D:/HDL/Project 2|D:/HDL/Project 2/tb_med_filter.v|
+!s101 -O0
+R9
+R10
