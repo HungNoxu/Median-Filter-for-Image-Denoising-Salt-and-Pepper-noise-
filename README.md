@@ -1,19 +1,19 @@
-# Bộ lọc trung vị 3×3 trên FPGA (Verilog)
+# 3×3 Median Filter on FPGA (Verilog)
 
-Bộ lọc trung vị (median filter) 3×3 dạng **pipeline hoàn toàn**, dùng để khử nhiễu muối tiêu (salt & pepper) trên ảnh xám 8-bit. Thiết kế viết bằng Verilog-2001, tổng hợp bằng **Quartus II 13.0 SP1** cho **Cyclone II EP2C35F672C6** và mô phỏng bằng **ModelSim-Altera**.
+A **fully pipelined** 3×3 median filter that removes salt-and-pepper noise from 8-bit grayscale images. Written in Verilog-2001, synthesized with **Quartus II 13.0 SP1** for a **Cyclone II EP2C35F672C6**, and simulated with **ModelSim-Altera**.
 
 | | |
 |---|---|
-| Thông lượng | 1 pixel / chu kỳ clock |
-| Độ trễ | 10 chu kỳ |
-| Số bộ so sánh | 21 bộ so sánh 8-bit (7 khối sắp xếp 3 phần tử) |
-| Fmax (slow model) | 281,45 MHz (restricted: 235,07 MHz) |
-| Tài nguyên | 393 LE (≈1% EP2C35) |
-| Kiểm chứng | Ảnh 256×256 nhiễu 5%: 64.516/64.516 pixel đầu ra khớp với median tính bằng Python |
+| Throughput | 1 pixel per clock cycle |
+| Latency | 10 clock cycles |
+| Comparators | 21 × 8-bit (7 three-input sorters) |
+| Fmax (slow model) | 281.45 MHz (restricted: 235.07 MHz) |
+| Resources | 393 LEs (≈1% of EP2C35) |
+| Verification | 256×256 image with 5% noise: all 64,516 output pixels match a Python reference median |
 
-## Thuật toán
+## Algorithm
 
-Với cửa sổ 3×3 quanh pixel cần lọc:
+For the 3×3 window around the pixel being filtered:
 
 ```
 d1 d2 d3
@@ -21,20 +21,20 @@ d4 d5 d6
 d7 d8 d9
 ```
 
-Thay vì sắp xếp cả 9 giá trị, thiết kế dùng cách sắp xếp theo hàng rồi theo cột, chỉ cần 7 lần sắp xếp 3 phần tử:
+Instead of sorting all 9 values, the design sorts by rows and then by columns, which takes only 7 three-element sorts:
 
-1. **Sắp xếp từng hàng** `{d1,d2,d3}`, `{d4,d5,d6}`, `{d7,d8,d9}` → mỗi hàng cho ra `(min, med, max)`.
-2. **Sắp xếp theo cột**: nhóm 3 giá trị `min`, nhóm 3 giá trị `med`, nhóm 3 giá trị `max`.
-3. **Trung vị** = trung vị của 3 giá trị: *max của nhóm min*, *med của nhóm med*, *min của nhóm max*.
+1. **Sort each row** `{d1,d2,d3}`, `{d4,d5,d6}`, `{d7,d8,d9}`. Each row gives `(min, med, max)`.
+2. **Sort by column**: the 3 `min` values, the 3 `med` values and the 3 `max` values.
+3. **Median** = the median of three values: the *max of the mins*, the *med of the meds* and the *min of the maxes*.
 
 ```mermaid
 flowchart LR
-    subgraph B1["Bước 1: sắp xếp hàng"]
+    subgraph B1["Step 1: sort rows"]
         s1["s1<br/>d1 d2 d3"]
         s2["s2<br/>d4 d5 d6"]
         s3["s3_inst<br/>d7 d8 d9"]
     end
-    subgraph B2["Bước 2: sắp xếp cột"]
+    subgraph B2["Step 2: sort columns"]
         s4["s4<br/>3 × min"]
         s5["s5<br/>3 × med"]
         s6["s6<br/>3 × max"]
@@ -42,51 +42,51 @@ flowchart LR
     s1 & s2 & s3 -- min --> s4
     s1 & s2 & s3 -- med --> s5
     s1 & s2 & s3 -- max --> s6
-    s4 -- max --> s7["s7<br/>Bước 3"]
+    s4 -- max --> s7["s7<br/>Step 3"]
     s5 -- med --> s7
     s6 -- min --> s7
-    s7 -- med --> OUT(["thanh ghi ra o"])
+    s7 -- med --> OUT(["output register o"])
 ```
 
-## Kiến trúc phần cứng
+## Hardware architecture
 
-### `s3_pipe`: sắp xếp 3 phần tử, 3 tầng pipeline
+### `s3_pipe`: 3-input sorter, 3 pipeline stages
 
-| Tầng | Xử lý |
+| Stage | Operation |
 |---|---|
-| 1 | So sánh `i1`, `i2` → `min(i1,i2)`, `max(i1,i2)`; làm trễ `i3` |
-| 2 | So sánh `min(i1,i2)` với `i3` → giá trị nhỏ nhất `mi`; giữ lại giá trị còn lại và `max(i1,i2)` |
-| 3 | So sánh hai giá trị còn lại → `md` (trung vị) và `ma` (lớn nhất) |
+| 1 | Compare `i1` and `i2` → `min(i1,i2)`, `max(i1,i2)`; delay `i3` |
+| 2 | Compare `min(i1,i2)` with `i3` → smallest value `mi`; keep the other value and `max(i1,i2)` |
+| 3 | Compare the two remaining values → `md` (median) and `ma` (largest) |
 
-Mỗi tầng chỉ có một bộ so sánh 8-bit giữa hai thanh ghi nên đường tới hạn ngắn.
+Each stage has a single 8-bit comparator between two registers, which keeps the critical path short.
 
-### `med_filter`: module top
+### `med_filter`: top module
 
-| Cổng | Hướng | Độ rộng | Mô tả |
+| Port | Direction | Width | Description |
 |---|---|---|---|
-| `clk` | vào | 1 | Clock |
-| `d1` … `d9` | vào | 8 | 9 pixel của cửa sổ 3×3 (theo thứ tự hàng) |
-| `o` | ra | 8 | Pixel đã lọc, trễ 10 chu kỳ so với đầu vào |
+| `clk` | in | 1 | Clock |
+| `d1` … `d9` | in | 8 | The 9 pixels of the 3×3 window, in row order |
+| `o` | out | 8 | Filtered pixel, 10 cycles after the input |
 
-Độ trễ: 3 chu kỳ (`s1`–`s3`) + 3 (`s4`–`s6`) + 3 (`s7`) + 1 (thanh ghi ra) = **10 chu kỳ**. Mỗi chu kỳ nhận một cửa sổ mới và trả ra một pixel. Module không có tín hiệu reset hay `valid`; testbench tự theo dõi dữ liệu hợp lệ bằng một thanh ghi dịch 10 bit.
+Latency: 3 cycles (`s1`–`s3`) + 3 (`s4`–`s6`) + 3 (`s7`) + 1 (output register) = **10 cycles**. The filter accepts a new window and produces one pixel every cycle. The module has no reset or `valid` signal; the testbench tracks valid data with a 10-bit shift register.
 
-## Cấu trúc thư mục
+## Repository layout
 
 ```
 .
 ├── med_filter.v      # RTL: s3_pipe + med_filter (top)
-├── tb_med_filter.v   # Testbench: đọc ảnh hex, ghi ảnh đã lọc
+├── tb_med_filter.v   # Testbench: reads a hex image, writes the filtered image
 ├── med_filter.qpf    # Quartus project
-└── med_filter.qsf    # Cài đặt Quartus (device, danh sách file, NativeLink ModelSim)
+└── med_filter.qsf    # Quartus settings (device, file list, ModelSim NativeLink)
 ```
 
-`db/`, `incremental_db/` và `output_files/` là thư mục Quartus và ModelSim tự sinh khi biên dịch và mô phỏng.
+`db/`, `incremental_db/` and `output_files/` are generated by Quartus and ModelSim during compilation and simulation.
 
-## Mô phỏng
+## Simulation
 
-### 1. Tạo ảnh nhiễu đầu vào (Python + Pillow)
+### 1. Create the noisy input image (Python + Pillow)
 
-Testbench đọc file `img.txt`: 65.536 dòng, mỗi dòng là một pixel dạng hex 2 ký tự, theo thứ tự từng hàng của ảnh xám 256×256.
+The testbench reads `img.txt`: 65,536 lines, one pixel per line as a 2-digit hex value, in row order of a 256×256 grayscale image.
 
 ```python
 from PIL import Image
@@ -94,9 +94,9 @@ import random
 
 img = Image.open("input.png").convert("L").resize((256, 256))
 noisy = []
-for p in img.tobytes():      # mỗi byte = 1 pixel xám
+for p in img.tobytes():      # one byte = one grayscale pixel
     r = random.random()
-    noisy.append(0 if r < 0.025 else 255 if r < 0.05 else p)  # 5% muối tiêu
+    noisy.append(0 if r < 0.025 else 255 if r < 0.05 else p)  # 5% salt & pepper
 
 out = Image.new("L", (256, 256))
 out.putdata(noisy)
@@ -106,22 +106,22 @@ with open("img.txt", "w") as f:
     f.writelines(f"{p:02x}\n" for p in noisy)
 ```
 
-### 2. Sửa đường dẫn trong testbench
+### 2. Set the file paths in the testbench
 
-Đường dẫn file vào/ra đang được ghi cố định ở dòng 32–33 của `tb_med_filter.v`:
+The input and output paths are hard-coded on lines 32–33 of `tb_med_filter.v`:
 
 ```verilog
 file_out = $fopen("D:/python/saltpepper/denoised_image.txt");
 $readmemh("D:/python/saltpepper/img.txt", img);
 ```
 
-Đổi thành đường dẫn trên máy bạn (hoặc chỉ để tên file nếu `img.txt` nằm trong thư mục chạy mô phỏng).
+Change them to paths on your machine, or to bare file names if `img.txt` is in the simulation directory.
 
-### 3. Chạy mô phỏng
+### 3. Run the simulation
 
-**Cách 1: trong Quartus.** Mở `med_filter.qpf`, chọn *Tools → Run Simulation Tool → RTL Simulation*. Project đã cấu hình sẵn NativeLink với testbench `tb_med_filter`.
+**Option 1: from Quartus.** Open `med_filter.qpf` and choose *Tools → Run Simulation Tool → RTL Simulation*. NativeLink is already set up with `tb_med_filter` as the testbench.
 
-**Cách 2: dùng ModelSim ở chế độ dòng lệnh**
+**Option 2: ModelSim from the command line**
 
 ```
 vlib work
@@ -129,11 +129,11 @@ vlog med_filter.v tb_med_filter.v
 vsim -c tb_med_filter -do "run -all; quit -f"
 ```
 
-Khi chạy xong, console in `>>> MO PHONG HOAN TAT! <<<`.
+When it finishes, the console prints `>>> MO PHONG HOAN TAT! <<<` ("simulation complete").
 
-Testbench đưa vào cửa sổ 3×3 của mọi pixel bên trong ảnh (hàng và cột từ 1 đến 254), mỗi chu kỳ một cửa sổ. Kết quả là ảnh **254×254** (bỏ viền 1 pixel), ghi vào `denoised_image.txt`.
+The testbench feeds the 3×3 window of every interior pixel (rows and columns 1 to 254), one window per cycle. The result is a **254×254** image (the 1-pixel border is dropped), written to `denoised_image.txt`.
 
-### 4. Chuyển kết quả về ảnh
+### 4. Convert the result back to an image
 
 ```python
 from PIL import Image
@@ -145,28 +145,28 @@ img.putdata(px)
 img.save("denoised.png")
 ```
 
-## Kết quả tổng hợp
+## Synthesis results
 
 Quartus II 13.0 SP1, Cyclone II EP2C35F672C6:
 
-| Tài nguyên | Sử dụng |
+| Resource | Usage |
 |---|---|
-| Logic elements | 393 / 33.216 (1%) |
+| Logic elements | 393 / 33,216 (1%) |
 | Combinational functions | 297 |
-| Thanh ghi | 356 |
-| Memory bits | 48 (Quartus tự chuyển một phần chuỗi thanh ghi trễ thành `altshift_taps`) |
-| Pin | 81 / 475 (72 vào + 8 ra + `clk`) |
-| Fmax (slow model) | 281,45 MHz (restricted: 235,07 MHz) |
+| Registers | 356 |
+| Memory bits | 48 (Quartus maps part of the delay-register chains to `altshift_taps`) |
+| Pins | 81 / 475 (72 in + 8 out + `clk`) |
+| Fmax (slow model) | 281.45 MHz (restricted: 235.07 MHz) |
 
-> **Về timing:** project chưa có file `.sdc`, nên TimeQuest mặc định clock 1 ns (1 GHz) và báo slack âm. Đó là do thiếu ràng buộc chứ không phải lỗi thiết kế. Để báo cáo phản ánh đúng tần số mục tiêu, thêm file `med_filter.sdc` vào project, ví dụ với clock 200 MHz:
+> **About timing:** the project has no `.sdc` file, so TimeQuest assumes a default 1 ns (1 GHz) clock and reports negative slack. That comes from the missing constraint, not from the design. To get a report against a real target frequency, add a `med_filter.sdc` file to the project, for example for a 200 MHz clock:
 >
 > ```tcl
 > create_clock -name clk -period 5.000 [get_ports clk]
 > ```
 
-## Hạn chế và hướng phát triển
+## Limitations and future work
 
-- Module nhận cả 9 pixel cùng lúc. Để chạy với luồng pixel nối tiếp (camera, VGA…), cần thêm **line buffer** 2 dòng để tạo cửa sổ 3×3.
-- Chưa xử lý viền ảnh (ảnh ra nhỏ hơn ảnh vào 2 pixel mỗi chiều).
-- Chưa có tín hiệu `reset` và `valid` trong RTL.
-- Đường dẫn file trong testbench là đường dẫn tuyệt đối.
+- The module takes all 9 pixels at once. To work with a serial pixel stream (camera, VGA, …) it needs a 2-line **line buffer** to build the 3×3 window.
+- Image borders are not handled (the output is 2 pixels smaller than the input in each dimension).
+- The RTL has no `reset` or `valid` signal.
+- The testbench uses absolute file paths.
